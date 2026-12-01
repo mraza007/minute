@@ -164,6 +164,8 @@ const base: Omit<SettingsViewProps, 'section'> = {
   setLlmContextTokens: vi.fn(),
   summaryInstructions: '',
   setSummaryInstructions: vi.fn(),
+  appearance: 'modern',
+  setAppearance: vi.fn(),
   obsidian: DEFAULT_OBSIDIAN_SETTINGS,
   onSaveObsidian: vi.fn().mockResolvedValue(null),
   onCheckObsidianVault: vi.fn().mockResolvedValue(null),
@@ -185,7 +187,7 @@ function renderSection(section: SettingsSectionId, overrides: Partial<SettingsVi
 }
 
 describe('SettingsNav', () => {
-  it('lists the seven sections, marks the current one, and goes back to the notes', () => {
+  it('lists the eight sections, marks the current one, and goes back to the notes', () => {
     const onSelect = vi.fn()
     const onBack = vi.fn()
     render(<SettingsNav section="models" onSelect={onSelect} onBack={onBack} />)
@@ -198,6 +200,7 @@ describe('SettingsNav', () => {
       'Models',
       'Integrations',
       'Storage',
+      'Appearance',
       'About',
     ])
     expect(screen.getByRole('button', { name: 'Models' })).toHaveAttribute('aria-current', 'page')

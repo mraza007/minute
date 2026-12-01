@@ -140,6 +140,16 @@ export default function App() {
   // deselect ("All notes", issue #24).
   const selectedNoteMeta = s.selectedNoteMeta
 
+  // Apply the visual theme: modern (default) leaves `[data-theme]` unset,
+  // classic opts into the warm-paper overrides in `index.css`.
+  useEffect(() => {
+    if (s.tAppearance === 'classic') {
+      document.documentElement.dataset.theme = 'classic'
+    } else {
+      delete document.documentElement.dataset.theme
+    }
+  }, [s.tAppearance])
+
   // NoteView distinguishes 'idle' | 'queued' | 'running' |
   // 'error' — `summaryStatus`'s `'done'` (and "no event seen this session")
   // both collapse to 'idle' here, since 'done' carries no special UI once
@@ -422,6 +432,8 @@ export default function App() {
               setLlmContextTokens={s.setLlmContextTokens}
               summaryInstructions={s.tSummaryInstructions}
               setSummaryInstructions={s.setSummaryInstructions}
+              appearance={s.tAppearance}
+              setAppearance={s.setAppearance}
               appVersion={s.appVersion}
               autoUpdateCheck={s.tAutoUpdateCheck}
               toggleAutoUpdateCheck={s.toggleAutoUpdateCheck}

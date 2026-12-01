@@ -1,5 +1,22 @@
 @import '@fontsource-variable/inter/wght.css';
 
+/* Classic (warm paper) chrome face — restored from v1.12.1. Bundled
+   locally so the theme works offline, same as Inter. */
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-sans-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/instrument-sans-italic-latin.woff2') format('woff2');
+}
+
 :root {
   color-scheme: light dark;
 
@@ -184,6 +201,113 @@
     --speaker-5-tint: #14303a;
     --speaker-6: #f08bb8;
     --speaker-6-tint: #3a1f2d;
+  }
+}
+
+/* Classic warm-paper theme (v1.12.1 identity) — opt-in via
+   `document.documentElement.dataset.theme = "classic"`. Keeps every layout
+   and feature from the redesign, only restores the paper palette, serif
+   document type, and tighter radii. */
+[data-theme="classic"] {
+  --sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --serif: 'Charter', 'Iowan Old Style', 'Palatino Linotype', ui-serif, Georgia, serif;
+
+  --canvas: #e7dfce;
+  --panel: #f4efe4;
+  --panel-warm: #ece5d6;
+  --surface-soft: #f4efe4;
+  --surface-softer: #f8f4ec;
+  --card: #faf7f0;
+  --control-track: #d5cab3;
+  --player-track: #d9cfba;
+  --selected-tint: #fbf2ea;
+
+  --ink: #211d18;
+  --ink-body: #3b352c;
+  --ink-muted: #5c5446;
+  --ink-faint: #6b6252;
+
+  --btn-ink-bg: #211d18;
+  --btn-ink-fg: #fff;
+  --btn-ink-hover: #3b352c;
+
+  --accent-rgb: 200, 65, 42;
+  --accent: #c8412a;
+  --accent-solid: #b8341d;
+  --accent-solid-hover: #a32c17;
+  --accent-solid-active: #8e2512;
+  --accent-text: #a32c17;
+  --accent-tint: #f7e0d7;
+  --accent-selection: #f2cfc3;
+  --error-tint: #fbeee8;
+  --error-text-strong: #7a2410;
+
+  --ok-text: #3f6b2c;
+
+  --rule: rgba(33, 29, 24, .14);
+  --rule-strong: rgba(33, 29, 24, .26);
+  --border-strong: rgba(33, 29, 24, .2);
+  --control-border: #857b6a;
+  --scrim: rgba(33, 29, 24, .4);
+  --hover-overlay: rgba(33, 29, 24, .05);
+  --hover-overlay-strong: rgba(33, 29, 24, .07);
+  --btn-light-hover: #f2ece0;
+
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+
+  --shadow-pill: 0 4px 16px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .12);
+  --grain-opacity: .4;
+  --grain-blend: multiply;
+  --line: #d5cab3;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="classic"] {
+    --canvas: #17150f;
+    --panel: #221e18;
+    --panel-warm: #1b1813;
+    --surface-soft: #221e18;
+    --surface-softer: #272219;
+    --card: #2b261e;
+    --control-track: #423b30;
+    --player-track: #3f382d;
+    --selected-tint: #382419;
+
+    --ink: #f0e9db;
+    --ink-body: #ddd5c5;
+    --ink-muted: #b7ae9c;
+    --ink-faint: #a49a86;
+
+    --btn-ink-bg: #ece4d5;
+    --btn-ink-fg: #17150f;
+    --btn-ink-hover: #d5cdbe;
+
+    --accent-rgb: 224, 90, 66;
+    --accent: #e05a42;
+    --accent-solid: #b8341d;
+    --accent-solid-hover: #a32c17;
+    --accent-solid-active: #8e2512;
+    --accent-text: #ffa48d;
+    --accent-tint: #44201a;
+    --accent-selection: #5a2b21;
+    --error-tint: #3a1f18;
+    --error-text-strong: #ffb9a5;
+
+    --ok-text: #a8cc80;
+
+    --rule: rgba(240, 233, 219, .12);
+    --rule-strong: rgba(240, 233, 219, .22);
+    --border-strong: rgba(240, 233, 219, .17);
+    --control-border: #968c79;
+    --scrim: rgba(0, 0, 0, .55);
+    --hover-overlay: rgba(240, 233, 219, .06);
+    --hover-overlay-strong: rgba(240, 233, 219, .09);
+    --btn-light-hover: #322c23;
+    --shadow-pill: 0 4px 16px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .08);
+    --grain-opacity: .28;
+    --grain-blend: screen;
   }
 }
 

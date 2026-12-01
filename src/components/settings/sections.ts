@@ -5,6 +5,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'models', label: 'Models' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'storage', label: 'Storage' },
+  { id: 'appearance', label: 'Appearance' },
   { id: 'about', label: 'About' },
 ] as const
 

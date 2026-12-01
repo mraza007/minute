@@ -29,6 +29,19 @@ pub enum SummaryStyle {
     Detailed,
 }
 
+/// Which visual theme the app uses. Serialized lowercase
+/// (`"modern"`/`"classic"`) in `settings.json` and over IPC. `Modern` is
+/// the default so existing installs keep today's white/blue Inter look;
+/// `Classic` restores the v1.12.1 warm-paper palette with Instrument Sans
+/// chrome and Charter serif document type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    Modern,
+    Classic,
+}
+
 /// What Minute does when the detector sees a meeting in one app. Serialized
 /// lowercase (`"ask"`/`"record"`/`"ignore"`) in `settings.json` and over IPC.
 /// `Ask` is the default so every pre-policy install keeps showing the pill.
@@ -274,6 +287,11 @@ pub struct Settings {
     /// `#[serde(default)]` so older `settings.json` files load as off.
     #[serde(default)]
     pub obsidian: ObsidianSettings,
+    /// Visual theme: modern (white/blue Inter, default) or classic
+    /// (warm-paper palette with Instrument Sans + Charter serif).
+    /// `#[serde(default)]` so older `settings.json` files load as modern.
+    #[serde(default)]
+    pub appearance: Appearance,
 }
 
 /// Where and how Minute writes notes into an Obsidian vault. See
@@ -346,6 +364,7 @@ impl Default for Settings {
             auto_apply_speaker_names: true,
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
         }
     }
 }
@@ -389,6 +408,7 @@ pub struct SettingsPatch {
     pub auto_apply_speaker_names: Option<bool>,
     pub obsidian: Option<ObsidianPatch>,
     pub meeting_policy: Option<MeetingPolicyChange>,
+    pub appearance: Option<Appearance>,
 }
 
 /// Merges `patch` into `settings` in place — only fields present (`Some`) in
@@ -460,6 +480,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(change) = patch.meeting_policy {
         settings.meeting_policies.set(change.app, change.policy);
+    }
+    if let Some(v) = patch.appearance {
+        settings.appearance = v;
     }
 }
 
@@ -611,6 +634,7 @@ mod tests {
             auto_apply_speaker_names: true,
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
         };
 
         save_settings(dir.path(), &settings).unwrap();
@@ -661,6 +685,7 @@ mod tests {
             auto_apply_speaker_names: true,
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
             }
         );
     }
@@ -706,6 +731,7 @@ mod tests {
             auto_apply_speaker_names: true,
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
             }
         );
     }
@@ -752,6 +778,7 @@ mod tests {
             auto_apply_speaker_names: true,
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
             }
         );
     }
@@ -794,6 +821,7 @@ mod tests {
             auto_apply_speaker_names: true,
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
         };
         save_settings(dir.path(), &settings).unwrap();
 
@@ -849,6 +877,7 @@ mod tests {
                 app: MeetingApp::Slack,
                 policy: MeetingPolicy::Record,
             }),
+            appearance: Some(Appearance::Classic),
         };
 
         apply_patch(&mut settings, patch);
@@ -1054,6 +1083,7 @@ mod tests {
             auto_apply_speaker_names: true,
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
         };
         let patch = SettingsPatch {
             delete_audio_after_30d: Some(false),
@@ -1089,6 +1119,7 @@ mod tests {
             auto_apply_speaker_names: true,
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
+            appearance: Appearance::default(),
         };
         let mut settings = original.clone();
 

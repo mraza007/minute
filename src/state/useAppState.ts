@@ -5,6 +5,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import * as ipc from '../ipc/commands'
 import { onAutoStopState, onMeetingPopupStart, onRecordingState, onSttStatus, onTranscriptSegment } from '../ipc/events'
 import type {
+  Appearance,
   AudioInputDevice,
   DeletedNoteUndo,
   Hardware,
@@ -194,6 +195,7 @@ export function useAppState() {
   const [tSummaryStyle, setTSummaryStyle] = useState<SummaryStyle>('standard')
   const [tLlmContextTokens, setTLlmContextTokens] = useState<number | null>(null)
   const [tSummaryInstructions, setTSummaryInstructions] = useState('')
+  const [tAppearance, setTAppearance] = useState<Appearance>('modern')
 
   // Settings-backed "detect speakers" toggle (issue #6's speaker half) —
   // same optimistic-flip-then-persist shape as the toggles above, plus one
@@ -758,6 +760,7 @@ export function useAppState() {
           setTSummaryStyle(loadedSettings.summaryStyle ?? 'standard')
           setTLlmContextTokens(loadedSettings.llmContextTokens ?? null)
           setTSummaryInstructions(loadedSettings.summaryInstructions ?? '')
+          setTAppearance(loadedSettings.appearance ?? 'modern')
           setTAutoUpdateCheck(loadedSettings.autoUpdateCheck ?? true)
           setTDetectSpeakers(loadedSettings.detectSpeakers ?? false)
           setTAutoStopRecording(loadedSettings.autoStopRecording ?? true)
@@ -1563,6 +1566,14 @@ export function useAppState() {
     [reportError],
   )
 
+  const setAppearance = useCallback(
+    (appearance: Appearance) => {
+      setTAppearance(appearance)
+      ipc.setSettings({ appearance }).catch(reportError)
+    },
+    [reportError],
+  )
+
   /**
    * Settings screen's "Context window" picker. `null` means automatic
    * (RAM-tiered, the default) — sent over the wire as the `0` sentinel,
@@ -1829,6 +1840,8 @@ export function useAppState() {
     toggleCaptureSystemAudio,
     tSummaryStyle,
     setSummaryStyle,
+    tAppearance,
+    setAppearance,
     tLlmContextTokens,
     setLlmContextTokens,
     tSummaryInstructions,
