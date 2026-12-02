@@ -24,6 +24,10 @@
   /* Document type: the transcript, summary, decisions and titles read as
      the material, not as UI copy. macOS-resident faces, zero bytes. */
   --serif: 'Charter', 'Iowan Old Style', 'Palatino Linotype', ui-serif, Georgia, serif;
+  /* Note text font — sans by default; `[data-font="serif"]` swaps it. */
+  --doc-font: var(--sans);
+  --doc-title-weight: 700;
+  --doc-title-tracking: -.02em;
 
   --canvas: #eff3f9;
   --panel: #ffffff;
@@ -352,6 +356,14 @@ a:hover { color: var(--accent-text); }
   mix-blend-mode: var(--grain-blend);
   background-image: var(--grain);
 }
+/* Serif note text — opt-in via `document.documentElement.dataset.font =
+   "serif"`. Independent of the theme. */
+[data-font="serif"] {
+  --doc-font: var(--serif);
+  --doc-title-weight: 500;
+  --doc-title-tracking: normal;
+}
+
 @media (forced-colors: active) {
   .app-paper::after { display: none; }
 }
@@ -1809,7 +1821,8 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
   margin: 0;
   min-width: 0;
   color: var(--ink);
-  font: 500 28px/34px var(--serif);
+  font: var(--doc-title-weight) 28px/34px var(--doc-font);
+  letter-spacing: var(--doc-title-tracking);
   overflow-wrap: anywhere;
   user-select: text;
   cursor: auto;
@@ -1822,7 +1835,8 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
   border-radius: 0;
   background: transparent;
   color: var(--ink);
-  font: 500 28px/34px var(--serif);
+  font: var(--doc-title-weight) 28px/34px var(--doc-font);
+  letter-spacing: var(--doc-title-tracking);
   outline: none;
 }
 .note-title-edit {
@@ -1944,7 +1958,7 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
 .note-body {
   margin: 0;
   color: var(--ink);
-  font: 400 15px/24px var(--serif);
+  font: 400 15px/24px var(--doc-font);
   text-wrap: pretty;
   user-select: text;
   cursor: auto;
@@ -2020,7 +2034,7 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
 .note-topic h3 {
   margin: 0 0 2px;
   color: var(--ink);
-  font: 500 14px/22px var(--serif);
+  font: 500 14px/22px var(--doc-font);
 }
 .note-pair {
   display: flex;
@@ -2036,7 +2050,7 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
   flex-direction: column;
   gap: 8px;
   color: var(--ink);
-  font: 400 14px/22px var(--serif);
+  font: 400 14px/22px var(--doc-font);
 }
 .note-decisions { counter-reset: decision; }
 .note-decisions li {
@@ -2273,7 +2287,7 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
 .turn-said {
   margin: 0;
   color: var(--ink);
-  font: 400 15px/24px var(--serif);
+  font: 400 15px/24px var(--doc-font);
   text-wrap: pretty;
   user-select: text;
   cursor: auto;

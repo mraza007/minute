@@ -351,6 +351,9 @@ export type SummaryStyle = 'short' | 'standard' | 'detailed'
 /** `settings::Appearance`, serialized lowercase — which visual theme the app uses. */
 export type Appearance = 'modern' | 'classic'
 
+/** `settings::NoteFont`, serialized lowercase — the font the note text reads in. */
+export type NoteFont = 'sans' | 'serif'
+
 /** `store::SpeakerSuggestion` (issue #22) — one "this voice sounds like `name`" match. */
 export interface SpeakerSuggestion {
   name: string
@@ -399,6 +402,8 @@ export interface Settings {
   meetingPolicies?: MeetingPolicies
   /** Visual theme: modern (white/blue Inter) or classic (warm paper + serif). */
   appearance?: Appearance
+  /** Note text font: sans (default) or serif. */
+  noteFont?: NoteFont
 }
 
 /** `settings::ObsidianSettings`. */
@@ -459,6 +464,7 @@ export interface SettingsPatch {
   /** Changes one app's meeting policy and leaves the other apps as they are. */
   meetingPolicy?: { app: MeetingApp; policy: MeetingPolicy }
   appearance?: Appearance
+  noteFont?: NoteFont
 }
 
 // --- events ----------------------------------------------------------------

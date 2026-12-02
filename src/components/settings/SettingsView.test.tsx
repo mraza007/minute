@@ -166,6 +166,8 @@ const base: Omit<SettingsViewProps, 'section'> = {
   setSummaryInstructions: vi.fn(),
   appearance: 'modern',
   setAppearance: vi.fn(),
+  noteFont: 'sans',
+  setNoteFont: vi.fn(),
   obsidian: DEFAULT_OBSIDIAN_SETTINGS,
   onSaveObsidian: vi.fn().mockResolvedValue(null),
   onCheckObsidianVault: vi.fn().mockResolvedValue(null),
@@ -304,6 +306,25 @@ describe('SettingsView', () => {
         expect(onRequestSysAudioPermission).toHaveBeenCalledTimes(1)
         expect(screen.getByText(/may need Minute to restart/)).toBeInTheDocument()
       })
+    })
+  })
+
+  describe('Appearance', () => {
+    it('picks the theme and the note font independently', () => {
+      const setAppearance = vi.fn()
+      const setNoteFont = vi.fn()
+      renderSection('appearance', { appearance: 'modern', noteFont: 'serif', setAppearance, setNoteFont })
+
+      const theme = screen.getByRole('radiogroup', { name: 'Theme' })
+      expect(within(theme).getByRole('radio', { name: 'Modern' })).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(within(theme).getByRole('radio', { name: 'Classic' }))
+      expect(setAppearance).toHaveBeenCalledWith('classic')
+
+      const font = screen.getByRole('radiogroup', { name: 'Note font' })
+      expect(within(font).getByRole('radio', { name: 'Serif' })).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(within(font).getByRole('radio', { name: 'Sans' }))
+      expect(setNoteFont).toHaveBeenCalledWith('sans')
+      expect(setAppearance).toHaveBeenCalledTimes(1)
     })
   })
 

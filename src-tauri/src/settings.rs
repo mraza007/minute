@@ -33,13 +33,25 @@ pub enum SummaryStyle {
 /// (`"modern"`/`"classic"`) in `settings.json` and over IPC. `Modern` is
 /// the default so existing installs keep today's white/blue Inter look;
 /// `Classic` restores the v1.12.1 warm-paper palette with Instrument Sans
-/// chrome and Charter serif document type.
+/// chrome. The note text font is a separate choice — see [`NoteFont`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
     #[default]
     Modern,
     Classic,
+}
+
+/// Which font the note itself (title, summary, decisions, action items,
+/// transcript) reads in. Independent of [`Appearance`]. Serialized lowercase
+/// (`"sans"`/`"serif"`). `Sans` is the default so existing installs keep
+/// today's look; `Serif` uses the Charter stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoteFont {
+    #[default]
+    Sans,
+    Serif,
 }
 
 /// What Minute does when the detector sees a meeting in one app. Serialized
@@ -288,10 +300,14 @@ pub struct Settings {
     #[serde(default)]
     pub obsidian: ObsidianSettings,
     /// Visual theme: modern (white/blue Inter, default) or classic
-    /// (warm-paper palette with Instrument Sans + Charter serif).
+    /// (warm-paper palette with Instrument Sans).
     /// `#[serde(default)]` so older `settings.json` files load as modern.
     #[serde(default)]
     pub appearance: Appearance,
+    /// Font for the note text: sans (default) or serif.
+    /// `#[serde(default)]` so older `settings.json` files load as sans.
+    #[serde(default)]
+    pub note_font: NoteFont,
 }
 
 /// Where and how Minute writes notes into an Obsidian vault. See
@@ -365,6 +381,7 @@ impl Default for Settings {
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
         }
     }
 }
@@ -409,6 +426,7 @@ pub struct SettingsPatch {
     pub obsidian: Option<ObsidianPatch>,
     pub meeting_policy: Option<MeetingPolicyChange>,
     pub appearance: Option<Appearance>,
+    pub note_font: Option<NoteFont>,
 }
 
 /// Merges `patch` into `settings` in place — only fields present (`Some`) in
@@ -483,6 +501,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(v) = patch.appearance {
         settings.appearance = v;
+    }
+    if let Some(v) = patch.note_font {
+        settings.note_font = v;
     }
 }
 
@@ -635,6 +656,7 @@ mod tests {
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
         };
 
         save_settings(dir.path(), &settings).unwrap();
@@ -686,6 +708,7 @@ mod tests {
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
             }
         );
     }
@@ -732,6 +755,7 @@ mod tests {
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
             }
         );
     }
@@ -779,6 +803,7 @@ mod tests {
                 obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
             }
         );
     }
@@ -822,6 +847,7 @@ mod tests {
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
         };
         save_settings(dir.path(), &settings).unwrap();
 
@@ -878,6 +904,7 @@ mod tests {
                 policy: MeetingPolicy::Record,
             }),
             appearance: Some(Appearance::Classic),
+            note_font: Some(NoteFont::Serif),
         };
 
         apply_patch(&mut settings, patch);
@@ -894,6 +921,33 @@ mod tests {
         assert!(!settings.auto_stop_recording);
         assert_eq!(settings.compress_audio_after_days, Some(14));
         assert!(settings.speaker_profiles);
+        assert_eq!(settings.appearance, Appearance::Classic);
+        assert_eq!(settings.note_font, NoteFont::Serif);
+    }
+
+    #[test]
+    fn settings_json_without_appearance_keys_loads_modern_sans() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            settings_path(dir.path()),
+            serde_json::json!({ "sttModel": "whisper-small" }).to_string(),
+        )
+        .unwrap();
+        let settings = load_settings(dir.path());
+        assert_eq!(settings.appearance, Appearance::Modern);
+        assert_eq!(settings.note_font, NoteFont::Sans);
+    }
+
+    #[test]
+    fn appearance_and_note_font_serialize_lowercase_camel_case() {
+        let settings = Settings {
+            appearance: Appearance::Classic,
+            note_font: NoteFont::Serif,
+            ..Settings::default()
+        };
+        let json = serde_json::to_value(&settings).unwrap();
+        assert_eq!(json["appearance"], "classic");
+        assert_eq!(json["noteFont"], "serif");
     }
 
     #[test]
@@ -1084,6 +1138,7 @@ mod tests {
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
         };
         let patch = SettingsPatch {
             delete_audio_after_30d: Some(false),
@@ -1120,6 +1175,7 @@ mod tests {
             obsidian: ObsidianSettings::default(),
             meeting_policies: MeetingPolicies::default(),
             appearance: Appearance::default(),
+            note_font: NoteFont::default(),
         };
         let mut settings = original.clone();
 

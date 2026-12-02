@@ -150,6 +150,16 @@ export default function App() {
     }
   }, [s.tAppearance])
 
+  // Note text font: sans (default) leaves `[data-font]` unset, serif opts
+  // into the `--doc-font` override in `index.css`.
+  useEffect(() => {
+    if (s.tNoteFont === 'serif') {
+      document.documentElement.dataset.font = 'serif'
+    } else {
+      delete document.documentElement.dataset.font
+    }
+  }, [s.tNoteFont])
+
   // NoteView distinguishes 'idle' | 'queued' | 'running' |
   // 'error' — `summaryStatus`'s `'done'` (and "no event seen this session")
   // both collapse to 'idle' here, since 'done' carries no special UI once
@@ -434,6 +444,8 @@ export default function App() {
               setSummaryInstructions={s.setSummaryInstructions}
               appearance={s.tAppearance}
               setAppearance={s.setAppearance}
+              noteFont={s.tNoteFont}
+              setNoteFont={s.setNoteFont}
               appVersion={s.appVersion}
               autoUpdateCheck={s.tAutoUpdateCheck}
               toggleAutoUpdateCheck={s.toggleAutoUpdateCheck}
