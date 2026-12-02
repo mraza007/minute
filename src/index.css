@@ -2330,8 +2330,8 @@ html[data-reduced-motion='true'] .sidebar-record-dot.blink-dot { animation: none
 }
 .player-skip {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: 0;
