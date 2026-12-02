@@ -54,6 +54,7 @@ const scenarios = [
   { name: 'settings-integrations', url: 'screenshot-app.html?state=settings&section=integrations&theme=light', width: 1440, height: 900 },
   { name: 'settings-integrations-vault-missing', url: 'screenshot-app.html?state=settings&section=integrations&vault=missing&theme=light', width: 1440, height: 900 },
   { name: 'settings-storage', url: 'screenshot-app.html?state=settings&section=storage&theme=light', width: 1440, height: 900 },
+  { name: 'settings-appearance', url: 'screenshot-app.html?state=settings&section=appearance&theme=light', width: 1440, height: 900 },
   { name: 'settings-about', url: 'screenshot-app.html?state=settings&section=about&theme=light', width: 1440, height: 900 },
   { name: 'onboarding', url: 'screenshot-app.html?state=onboarding&theme=light', width: 1440, height: 900 },
   { name: 'onboarding-downloading', url: 'screenshot-app.html?state=onboarding&downloading=1&theme=light', width: 1440, height: 900 },

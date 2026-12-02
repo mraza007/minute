@@ -246,6 +246,7 @@ const SETTINGS_SECTION_LABELS: Record<string, string> = {
   models: 'Models',
   integrations: 'Integrations',
   storage: 'Storage',
+  appearance: 'Appearance',
   about: 'About',
 }
 

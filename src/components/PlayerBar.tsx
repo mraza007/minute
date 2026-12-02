@@ -106,11 +106,6 @@ export function PlayerBar({ audioPath, failed, playing, currentTime, durationSec
       <button disabled={disabled} aria-disabled={disabled} className="player-play" aria-label={playing ? 'Pause' : 'Play'} onClick={onToggle}>
         <PlayPauseIcon playing={playing} />
       </button>
-      {disabled ? (
-        <span className="player-time player-time-off">{failed ? 'Audio unavailable' : 'Audio removed'}</span>
-      ) : (
-        <span className="player-time">{formatMmSs(currentTime)}</span>
-      )}
       <div
         ref={trackRef}
         className="player-track"
@@ -128,6 +123,11 @@ export function PlayerBar({ audioPath, failed, playing, currentTime, durationSec
       >
         <div className="player-track-fill" style={{ width: `${progressPercent}%` }} />
       </div>
+      {disabled ? (
+        <span className="player-time player-time-off">{failed ? 'Audio unavailable' : 'Audio removed'}</span>
+      ) : (
+        <span className="player-time">{formatMmSs(currentTime)}</span>
+      )}
       {!disabled && <span className="player-time player-time-total">{formatMmSs(durationSec)}</span>}
       {skipBack}
       {skipForward}

@@ -1,4 +1,5 @@
 import { AboutSection, type AboutSectionProps } from './AboutSection'
+import { AppearanceSection, type AppearanceSectionProps } from './AppearanceSection'
 import { IntegrationsSection, type IntegrationsSectionProps } from './IntegrationsSection'
 import { ModelsSection, type ModelsSectionProps } from './ModelsSection'
 import { RecordingSection, type RecordingSectionProps } from './RecordingSection'
@@ -14,6 +15,7 @@ export type SettingsViewProps = { section: SettingsSectionId } & RecordingSectio
   ModelsSectionProps &
   IntegrationsSectionProps &
   StorageSectionProps &
+  AppearanceSectionProps &
   AboutSectionProps
 
 /** The page for the section chosen in the left nav. Each section owns its own layout and settings. */
@@ -27,6 +29,7 @@ export function SettingsView(props: SettingsViewProps) {
         {props.section === 'models' && <ModelsSection {...props} />}
         {props.section === 'integrations' && <IntegrationsSection {...props} />}
         {props.section === 'storage' && <StorageSection {...props} />}
+        {props.section === 'appearance' && <AppearanceSection {...props} />}
         {props.section === 'about' && <AboutSection {...props} />}
       </div>
     </main>
