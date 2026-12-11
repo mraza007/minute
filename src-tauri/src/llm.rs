@@ -1464,7 +1464,7 @@ pub fn spawn_or_enqueue_summarize(
             pending.remove(index);
         }
         drop(pending);
-        SummarizeWorker::spawn(ctx);
+        spawn_claimed(ctx);
         return SummarizeDisposition::Started;
     }
 
@@ -1524,7 +1524,7 @@ pub fn drain_summarize_queue(queue: &SummarizeQueue, busy: &LlmBusy) {
     let next = pending.pop_front();
     drop(pending);
     if let Some(next) = next {
-        SummarizeWorker::spawn(next.ctx);
+        spawn_claimed(next.ctx);
     }
 }
 
@@ -1578,7 +1578,7 @@ pub fn start_queued_summarize_now(
     };
     if try_claim_busy(busy) {
         drop(pending);
-        SummarizeWorker::spawn(entry.ctx);
+        spawn_claimed(entry.ctx);
         SummarizeNowOutcome::Started
     } else {
         entry.ignore_recording = true;
@@ -1941,14 +1941,45 @@ pub fn janitor_pass(engine: &SharedLlmEngine, busy: &LlmBusy, now: Instant) {
     }
 }
 
+/// Gives a queued note its turn when the engine is idle and nothing else is
+/// going to drain the queue.
+///
+/// Every worker drains on its way out, but a drain can still be missed: a
+/// refused worker thread, a panic in an emit closure, or any future path that
+/// releases `busy` without draining. Nothing else in the app re-checks
+/// "queued note, idle engine", so one missed drain used to strand the queue
+/// for the rest of the process's life — the only way out was restarting the
+/// app and pressing Summarize now. The janitor already ticks every
+/// [`JANITOR_TICK_INTERVAL`], which makes it the natural place to notice and
+/// recover.
+///
+/// [`drain_summarize_queue`] does the real work: it refuses while a recording
+/// is live (issue #35) and claims `busy` under the queue lock, so this can
+/// neither start a summary mid-recording nor double-start one.
+pub fn watchdog_pass(queue: &SummarizeQueue, busy: &LlmBusy) {
+    if busy.load(Ordering::SeqCst) {
+        return;
+    }
+    if lock_summarize_queue(queue).is_empty() {
+        return;
+    }
+    log::info!("summarize: queued note with an idle engine — draining the queue");
+    drain_summarize_queue(queue, busy);
+}
+
 /// Spawns the detached janitor thread — created once in `lib.rs`'s
 /// `setup`, never joined (same fire-and-forget shape as this app's other
 /// background threads: the download registry's workers, the audio sweep).
 /// Sleeps [`JANITOR_TICK_INTERVAL`] between calls to [`janitor_pass`] for
 /// the lifetime of the process.
-pub fn spawn_janitor(engine: SharedLlmEngine, busy: LlmBusy) -> std::thread::JoinHandle<()> {
+pub fn spawn_janitor(
+    engine: SharedLlmEngine,
+    busy: LlmBusy,
+    queue: SummarizeQueue,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || loop {
         std::thread::sleep(JANITOR_TICK_INTERVAL);
+        watchdog_pass(&queue, &busy);
         janitor_pass(&engine, &busy, Instant::now());
     })
 }
@@ -2691,8 +2722,10 @@ pub struct AskWorkerCtx {
 pub struct AskWorker;
 
 impl AskWorker {
-    pub fn spawn(ctx: AskWorkerCtx) -> std::thread::JoinHandle<()> {
-        std::thread::spawn(move || run_ask_worker(ctx))
+    pub fn spawn(ctx: AskWorkerCtx) -> std::io::Result<std::thread::JoinHandle<()>> {
+        // See `SummarizeWorker::spawn` — `std::thread::spawn`'s panic would
+        // unwind `try_spawn_ask` after it claimed `busy`.
+        std::thread::Builder::new().spawn(move || run_ask_worker(ctx))
     }
 }
 
@@ -2718,53 +2751,64 @@ fn run_ask_worker_with(ctx: AskWorkerCtx, pipeline: impl FnOnce(&AskWorkerCtx) -
     // summarizations are.
     let queue = ctx.queue.clone();
     let busy = ctx.busy.clone();
+    let note_id = ctx.note_id.clone();
 
-    {
-        let _busy_guard = BusyGuard {
-            busy: ctx.busy.clone(),
-        };
+    // Same outer containment as `run_summarize_worker_with`: a panic in an
+    // `emit` closure must not unwind past the drain below.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        {
+            let _busy_guard = BusyGuard {
+                busy: ctx.busy.clone(),
+            };
 
-        (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
-            note_id: ctx.note_id.clone(),
-            state: AskStatusState::Running,
-            error: None,
-        }));
+            (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
+                note_id: ctx.note_id.clone(),
+                state: AskStatusState::Running,
+                error: None,
+            }));
 
-        // Issue #21: same panic containment as `run_summarize_worker_with`
-        // — see the comment there. An escaped panic here would leave the
-        // ask spinner stuck forever and the summarize queue undrained.
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pipeline(&ctx)))
-            .unwrap_or_else(|panic| {
-                Err(MinuteError::Other(format!(
-                    "ask crashed: {}",
-                    panic_message(panic.as_ref())
-                )))
-            }) {
-            Err(e) => {
-                log::warn!(
-                    "ask failed for note {} question {:?}: {e}",
-                    ctx.note_id,
-                    ctx.question
-                );
-                (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
-                    note_id: ctx.note_id.clone(),
-                    state: AskStatusState::Error,
-                    error: Some(e.to_string()),
-                }));
-            }
-            Ok(answer) => {
-                (ctx.emit)(AskEvent::AskAnswer(AskAnswerPayload {
-                    note_id: ctx.note_id.clone(),
-                    question: ctx.question.clone(),
-                    answer,
-                }));
-                (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
-                    note_id: ctx.note_id.clone(),
-                    state: AskStatusState::Done,
-                    error: None,
-                }));
+            // Issue #21: same panic containment as `run_summarize_worker_with`
+            // — see the comment there. An escaped panic here would leave the
+            // ask spinner stuck forever and the summarize queue undrained.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pipeline(&ctx)))
+                .unwrap_or_else(|panic| {
+                    Err(MinuteError::Other(format!(
+                        "ask crashed: {}",
+                        panic_message(panic.as_ref())
+                    )))
+                }) {
+                Err(e) => {
+                    log::warn!(
+                        "ask failed for note {} question {:?}: {e}",
+                        ctx.note_id,
+                        ctx.question
+                    );
+                    (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
+                        note_id: ctx.note_id.clone(),
+                        state: AskStatusState::Error,
+                        error: Some(e.to_string()),
+                    }));
+                }
+                Ok(answer) => {
+                    (ctx.emit)(AskEvent::AskAnswer(AskAnswerPayload {
+                        note_id: ctx.note_id.clone(),
+                        question: ctx.question.clone(),
+                        answer,
+                    }));
+                    (ctx.emit)(AskEvent::AskStatus(AskStatusPayload {
+                        note_id: ctx.note_id.clone(),
+                        state: AskStatusState::Done,
+                        error: None,
+                    }));
+                }
             }
         }
+    }));
+    if let Err(panic) = outcome {
+        log::warn!(
+            "ask worker for note {note_id} panicked outside the pipeline: {}",
+            panic_message(panic.as_ref())
+        );
     }
 
     drain_summarize_queue(&queue, &busy);
@@ -2839,8 +2883,17 @@ pub fn try_spawn_ask(ctx: AskWorkerCtx) -> std::result::Result<(), &'static str>
         return Err("busy");
     }
 
-    AskWorker::spawn(ctx);
-    Ok(())
+    let note_id = ctx.note_id.clone();
+    let busy = ctx.busy.clone();
+    let queue = ctx.queue.clone();
+    match AskWorker::spawn(ctx) {
+        Ok(_handle) => Ok(()),
+        Err(e) => {
+            log::error!("ask: could not start a worker for note {note_id}: {e}");
+            recover_failed_spawn(&busy, &queue);
+            Err("could not start the answer")
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2982,9 +3035,46 @@ impl SummarizeWorker {
     /// gets abandoned (app quit mid-generation, a panic) simply stays at
     /// `transcribed` — safely recoverable with a plain Regenerate, not a
     /// corrupt or stuck state.
-    pub fn spawn(ctx: SummarizeWorkerCtx) -> std::thread::JoinHandle<()> {
-        std::thread::spawn(move || run_summarize_worker(ctx))
+    pub fn spawn(ctx: SummarizeWorkerCtx) -> std::io::Result<std::thread::JoinHandle<()>> {
+        // `Builder::spawn` *reports* a refused thread instead of panicking.
+        // `std::thread::spawn` would unwind the caller after it had already
+        // claimed `busy`, leaving the flag set with no worker to release it
+        // and no drain to start the next queued note.
+        std::thread::Builder::new().spawn(move || run_summarize_worker(ctx))
     }
+}
+
+/// Starts a worker for a context whose caller has already claimed `busy`.
+///
+/// Returns whether the thread actually started. When the OS refuses the
+/// thread, [`recover_failed_spawn`] puts `busy` back and gives the next
+/// queued note its turn: a refused spawn must never leave the engine flag
+/// held with nothing running, which would queue every later summary behind
+/// it for the rest of the process's life. The note itself stays
+/// `transcribed` — the documented recoverable state, reachable with a plain
+/// Regenerate.
+fn spawn_claimed(ctx: SummarizeWorkerCtx) -> bool {
+    let note_id = ctx.note_id.clone();
+    let busy = ctx.busy.clone();
+    let queue = ctx.queue.clone();
+    match SummarizeWorker::spawn(ctx) {
+        Ok(_handle) => {
+            log::info!("summarize: worker started for note {note_id}");
+            true
+        }
+        Err(e) => {
+            log::error!("summarize: could not start a worker for note {note_id}: {e}");
+            recover_failed_spawn(&busy, &queue);
+            false
+        }
+    }
+}
+
+/// Releases `busy` after a refused worker thread and drains the queue, so
+/// one failed spawn cannot strand everything queued behind it.
+fn recover_failed_spawn(busy: &LlmBusy, queue: &SummarizeQueue) {
+    busy.store(false, Ordering::SeqCst);
+    drain_summarize_queue(queue, busy);
 }
 
 /// Renders the payload a worker's `catch_unwind` caught into the human
@@ -3043,56 +3133,70 @@ fn run_summarize_worker_with(
     let queue = ctx.queue.clone();
     let busy = ctx.busy.clone();
 
-    // Inner scope so `BusyGuard` releases `busy` *before* the drain — a
-    // drain that ran while this worker still held the flag would always
-    // lose its claim and just put the context straight back. The early
-    // `return` in the error path is exactly why this is a scope rather than
-    // a drain call at each exit.
-    {
-        let _busy_guard = BusyGuard {
-            busy: ctx.busy.clone(),
-        };
+    // The whole body — emits included — runs inside `catch_unwind`, so a
+    // panic anywhere in it still reaches the drain at the end. The `emit`
+    // closures are the realistic case: they sit outside the pipeline's own
+    // `catch_unwind` below, and a panic in one used to unwind past the drain,
+    // leaving the queue non-empty with an idle engine and nothing scheduled
+    // to start it. `BusyGuard` releases `busy` while unwinding, so the drain
+    // that follows can claim it.
+    let note_id = ctx.note_id.clone();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // Inner scope so `BusyGuard` releases `busy` *before* the drain — a
+        // drain that ran while this worker still held the flag would always
+        // lose its claim and just put the context straight back.
+        {
+            let _busy_guard = BusyGuard {
+                busy: ctx.busy.clone(),
+            };
 
-        (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
-            note_id: ctx.note_id.clone(),
-            state: SummaryStatusState::Running,
-            error: None,
-            queued_at: None,
-        }));
+            (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
+                note_id: ctx.note_id.clone(),
+                state: SummaryStatusState::Running,
+                error: None,
+                queued_at: None,
+            }));
 
-        // Issue #21: a panic (realistically: inside llama.cpp's FFI) must
-        // not escape this scope. Left to unwind, the thread dies without a
-        // terminal event — the note's spinner shows "generating" forever —
-        // and without the drain below, stranding every queued note behind
-        // the crash. `AssertUnwindSafe` is justified: everything the
-        // closure shares outlives the panic behind poison-recovering
-        // mutexes (`lock_store`/`lock_llm_engine`/`lock_summarize_queue`)
-        // or an atomic (`LlmBusy`).
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pipeline(&ctx)))
-            .unwrap_or_else(|panic| {
-                Err(MinuteError::Other(format!(
-                    "summarization crashed: {}",
-                    panic_message(panic.as_ref())
-                )))
-            }) {
-            Err(e) => {
-                log::warn!("summarization failed for note {}: {e}", ctx.note_id);
-                (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
-                    note_id: ctx.note_id.clone(),
-                    state: SummaryStatusState::Error,
-                    error: Some(e.to_string()),
-                    queued_at: None,
-                }));
-            }
-            Ok(()) => {
-                (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
-                    note_id: ctx.note_id.clone(),
-                    state: SummaryStatusState::Done,
-                    error: None,
-                    queued_at: None,
-                }));
+            // Issue #21: a panic (realistically: inside llama.cpp's FFI) must
+            // not escape this scope. Left to unwind, the thread dies without a
+            // terminal event — the note's spinner shows "generating" forever —
+            // and without the drain below, stranding every queued note behind
+            // the crash. `AssertUnwindSafe` is justified: everything the
+            // closure shares outlives the panic behind poison-recovering
+            // mutexes (`lock_store`/`lock_llm_engine`/`lock_summarize_queue`)
+            // or an atomic (`LlmBusy`).
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pipeline(&ctx)))
+                .unwrap_or_else(|panic| {
+                    Err(MinuteError::Other(format!(
+                        "summarization crashed: {}",
+                        panic_message(panic.as_ref())
+                    )))
+                }) {
+                Err(e) => {
+                    log::warn!("summarization failed for note {}: {e}", ctx.note_id);
+                    (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
+                        note_id: ctx.note_id.clone(),
+                        state: SummaryStatusState::Error,
+                        error: Some(e.to_string()),
+                        queued_at: None,
+                    }));
+                }
+                Ok(()) => {
+                    (ctx.emit)(SummaryEvent::SummaryStatus(SummaryStatusPayload {
+                        note_id: ctx.note_id.clone(),
+                        state: SummaryStatusState::Done,
+                        error: None,
+                        queued_at: None,
+                    }));
+                }
             }
         }
+    }));
+    if let Err(panic) = outcome {
+        log::warn!(
+            "summarize worker for note {note_id} panicked outside the pipeline: {}",
+            panic_message(panic.as_ref())
+        );
     }
 
     // Issue #11: whatever this note's outcome, the next one gets its turn.
@@ -5775,6 +5879,125 @@ mod tests {
         let started = rx
             .recv_timeout(Duration::from_secs(5))
             .expect("a panicking worker must still drain the queue");
+        assert_eq!(started, queued_id);
+    }
+
+    /// The `emit` closures sit *outside* the pipeline's own `catch_unwind`,
+    /// so a panic in one used to unwind past the drain at the end of the
+    /// worker — leaving the queue non-empty with an idle engine and nothing
+    /// scheduled to start it. That is the "queued forever, only a restart
+    /// helps" state.
+    #[test]
+    fn a_panicking_emit_still_starts_the_next_queued_note() {
+        let (mut first_ctx, _events, dir) = worker_test_ctx();
+        let busy = first_ctx.busy.clone();
+        let queue = first_ctx.queue.clone();
+        first_ctx.emit = Box::new(|_| panic!("emit blew up"));
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let queued = queued_ctx_signaling(&queue, &busy, &dir, tx);
+        let queued_id = queued.note_id.clone();
+        lock_summarize_queue(&queue).push_back(waiting(queued));
+
+        busy.store(true, Ordering::SeqCst);
+        run_summarize_worker_with(first_ctx, |_| Ok(()));
+
+        let started = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a panicking emit must still drain the queue");
+        assert_eq!(started, queued_id);
+    }
+
+    /// The watchdog is the safety net for every missed drain: a queued note
+    /// with an idle engine gets its turn without waiting for a worker that
+    /// will never come.
+    #[test]
+    fn watchdog_starts_a_queued_note_when_the_engine_is_idle() {
+        let (first_ctx, _events, dir) = worker_test_ctx();
+        let busy = first_ctx.busy.clone();
+        let queue = first_ctx.queue.clone();
+        drop(first_ctx);
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let queued = queued_ctx_signaling(&queue, &busy, &dir, tx);
+        let queued_id = queued.note_id.clone();
+        lock_summarize_queue(&queue).push_back(waiting(queued));
+
+        assert!(!busy.load(Ordering::SeqCst), "precondition: engine idle");
+        watchdog_pass(&queue, &busy);
+
+        let started = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the watchdog must start a queued note when the engine is idle");
+        assert_eq!(started, queued_id);
+    }
+
+    #[test]
+    fn watchdog_does_nothing_while_the_engine_is_busy() {
+        let (first_ctx, _events, dir) = worker_test_ctx();
+        let busy = first_ctx.busy.clone();
+        let queue = first_ctx.queue.clone();
+        drop(first_ctx);
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let queued = queued_ctx_signaling(&queue, &busy, &dir, tx);
+        lock_summarize_queue(&queue).push_back(waiting(queued));
+
+        busy.store(true, Ordering::SeqCst);
+        watchdog_pass(&queue, &busy);
+
+        assert!(
+            rx.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a busy engine must not be drained"
+        );
+        assert_eq!(lock_summarize_queue(&queue).len(), 1);
+    }
+
+    /// Issue #35 still holds: the watchdog must not load the LLM next to a
+    /// live recording's Whisper context.
+    #[test]
+    fn watchdog_waits_while_a_recording_is_live() {
+        let (first_ctx, _events, dir) = worker_test_ctx();
+        let busy = first_ctx.busy.clone();
+        let queue = first_ctx.queue.clone();
+        drop(first_ctx);
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let mut queued = queued_ctx_signaling(&queue, &busy, &dir, tx);
+        queued.recording.store(true, Ordering::SeqCst);
+        lock_summarize_queue(&queue).push_back(waiting(queued));
+
+        watchdog_pass(&queue, &busy);
+
+        assert!(
+            rx.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a live recording must still hold the queue"
+        );
+        assert_eq!(lock_summarize_queue(&queue).len(), 1);
+    }
+
+    /// A refused worker thread leaves `busy` claimed with nothing running;
+    /// recovery must put the flag back and let the queue move.
+    #[test]
+    fn recover_failed_spawn_releases_busy_and_drains() {
+        let (first_ctx, _events, dir) = worker_test_ctx();
+        let busy = first_ctx.busy.clone();
+        let queue = first_ctx.queue.clone();
+        drop(first_ctx);
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let queued = queued_ctx_signaling(&queue, &busy, &dir, tx);
+        let queued_id = queued.note_id.clone();
+        lock_summarize_queue(&queue).push_back(waiting(queued));
+
+        busy.store(true, Ordering::SeqCst);
+        recover_failed_spawn(&busy, &queue);
+
+        // The drain inside recovery can only claim `busy` if it was put
+        // back, so a started note is the proof the flag was released.
+        let started = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the queue must keep moving after a failed spawn");
         assert_eq!(started, queued_id);
     }
 

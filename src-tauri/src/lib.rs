@@ -1008,6 +1008,9 @@ pub fn run() {
             // every summarize and ask worker on its way out. See
             // `llm::SummarizeQueue`.
             let summarize_queue: llm::SummarizeQueue = llm::open_summarize_queue();
+            // The janitor's watchdog needs its own handle (see
+            // `llm::watchdog_pass`) — `app.manage` takes this one.
+            let janitor_queue = summarize_queue.clone();
             app.manage(summarize_queue);
 
             // One-diarization-at-a-time gate — same single-atomic shape as
@@ -1026,7 +1029,7 @@ pub fn run() {
             // fire-and-forget shape as the audio sweep thread above); the clones
             // `app.manage`d just above are what the rest of the app (commands,
             // `finalize_active_recording_on_exit`) resolves via `State`/`app.state`.
-            llm::spawn_janitor(llm_engine, llm_busy);
+            llm::spawn_janitor(llm_engine, llm_busy, janitor_queue);
 
             // Tracks in-flight model downloads so `cancel_download` can signal
             // them and `list_models` can report `Downloading` state — see
